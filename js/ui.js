@@ -1,7 +1,7 @@
-import { PIECES, rotateCW, rotateCCW, flipH } from './pieces.js';
-import { SIZE, START_CORNERS, cellsFor, checkMove, scores } from './engine.js';
-import { reduce, emptyRoom, COLORS, BOT } from './room.js';
-import { connectGame, topicFor } from './net.js';
+import { PIECES, rotateCW, rotateCCW, flipH } from './pieces.js?v=5';
+import { SIZE, START_CORNERS, cellsFor, checkMove, scores } from './engine.js?v=5';
+import { reduce, emptyRoom, COLORS, BOT } from './room.js?v=5';
+import { connectGame, topicFor } from './net.js?v=5';
 
 const $ = id => document.getElementById(id);
 const el = (tag, attrs = {}, ...kids) => {

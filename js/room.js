@@ -1,7 +1,7 @@
 // Shared game state as a pure reducer. Every device replays the same list of events in the same
 // order, so everyone ends up with the same lobby and board without any host. Invalid events (for
 // example two people grabbing the same seat at once) are simply ignored.
-import { newGame, applyMove, resign, botMove, PLAYERS } from './engine.js';
+import { newGame, applyMove, resign, botMove, PLAYERS } from './engine.js?v=5';
 
 export const COLORS = [
   { name: 'Teal', hex: '#17b3a3' },

@@ -1,5 +1,5 @@
 // Pure game rules. State is plain JSON so it can be sent over the network as is.
-import { PIECES } from './pieces.js';
+import { PIECES } from './pieces.js?v=5';
 
 export const SIZE = 20;
 export const PLAYERS = 4;
