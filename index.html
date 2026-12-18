@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Corner Clash</title>
+  <meta name="description" content="A four-player territory game of corner-touching pieces. Play with friends on your own devices.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='2' height='2' fill='%2317b3a3'/%3E%3Crect x='2' width='2' height='2' fill='%23f2705e'/%3E%3Crect x='2' y='2' width='2' height='2' fill='%23f0b429'/%3E%3Crect y='2' width='2' height='2' fill='%238b6cf0'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <script src="vendor/peerjs.min.js" defer></script>
+  <script type="module" src="js/ui.js"></script>
+</head>
+<body>
+  <header class="top">
+    <h1 class="logo"><span class="sq t"></span><span class="sq c"></span><span class="sq a"></span><span class="sq v"></span> Corner Clash</h1>
+    <div id="status" class="status" hidden></div>
+  </header>
+
+  <main>
+    <!-- Home -->
+    <section id="home" class="screen card narrow" hidden>
+      <p class="lead">Claim the board one piece at a time. Your pieces may only touch each other at the corners.</p>
+      <label class="field">Your name
+        <input id="name" maxlength="20" autocomplete="nickname" placeholder="e.g. Sam">
+      </label>
+      <div class="stack">
+        <button id="btn-create" class="primary">Create an online room</button>
+        <div class="join-row">
+          <input id="join-code" maxlength="5" placeholder="Room code" autocapitalize="characters" spellcheck="false">
+          <button id="btn-join">Join</button>
+        </div>
+        <button id="btn-local" class="ghost">Play on this screen</button>
+        <button id="btn-resume" class="ghost" hidden>Resume my room</button>
+      </div>
+      <details class="rules">
+        <summary>How to play</summary>
+        <ul>
+          <li>Each colour has 21 pieces made of 1 to 5 squares. Colours take turns clockwise.</li>
+          <li>Your first piece must cover your starting corner of the board.</li>
+          <li>Every later piece must touch at least one of your own pieces <b>corner to corner</b>, and may never share an <b>edge</b> with your own pieces. Touching other colours is fine.</li>
+          <li>When a colour has no legal move left, it sits out the rest of the game automatically.</li>
+          <li>Scoring: lose 1 point for each square you could not place. Place all 21 pieces for +15, or +20 if the single square went last. Highest score wins.</li>
+          <li>Controls: pick a piece, then <b>R</b> or right-click rotates, <b>F</b> flips, click places. On a phone, tap the board to position the piece, drag to adjust, then press <b>Place</b>.</li>
+        </ul>
+      </details>
+    </section>
+
+    <!-- Lobby -->
+    <section id="lobby" class="screen card narrow" hidden>
+      <div id="invite" class="invite">
+        <div>Room code</div>
+        <div id="room-code" class="code"></div>
+        <button id="btn-copy" class="small">Copy invite link</button>
+      </div>
+      <p id="lobby-hint" class="muted"></p>
+      <div id="seats" class="seats"></div>
+      <div id="lobby-people" class="muted small-text"></div>
+      <div class="stack">
+        <button id="btn-start" class="primary">Start game</button>
+        <button id="btn-leave" class="ghost">Leave</button>
+      </div>
+    </section>
+
+    <!-- Game -->
+    <section id="game" class="screen game" hidden>
+      <div class="board-wrap">
+        <canvas id="board"></canvas>
+      </div>
+      <aside class="side">
+        <div id="turn" class="turn"></div>
+        <div id="scoreboard" class="scoreboard"></div>
+        <div class="controls">
+          <button id="btn-rot-l" title="Rotate left">⟲</button>
+          <button id="btn-rot-r" title="Rotate right (R)">⟳</button>
+          <button id="btn-flip" title="Flip (F)">⇋</button>
+          <button id="btn-place" class="primary" disabled>Place</button>
+        </div>
+        <div id="tray-label" class="tray-label"></div>
+        <div id="tray" class="tray"></div>
+        <div class="row-buttons">
+          <button id="btn-resign" class="ghost small">I'm done (pass for rest of game)</button>
+          <button id="btn-menu" class="ghost small">Menu</button>
+        </div>
+        <details class="log-wrap">
+          <summary>Move log</summary>
+          <ol id="log" class="log"></ol>
+        </details>
+      </aside>
+    </section>
+
+    <!-- Game over -->
+    <div id="overlay" class="overlay" hidden>
+      <div class="card narrow">
+        <h2 id="over-title">Game over</h2>
+        <ol id="results" class="results"></ol>
+        <div class="stack">
+          <button id="btn-again" class="primary">Play again</button>
+          <button id="btn-view" class="ghost">Look at the board</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Menu -->
+    <div id="menu" class="overlay" hidden>
+      <div class="card narrow">
+        <h2>Menu</h2>
+        <div id="menu-host" class="stack">
+          <p class="muted">If a friend dropped out, hand their colour to the computer or to someone else.</p>
+          <div id="menu-seats"></div>
+          <button id="btn-to-lobby">End game and return to the lobby</button>
+        </div>
+        <div class="stack">
+          <button id="btn-quit" class="ghost">Leave the room</button>
+          <button id="btn-close-menu" class="primary">Back to the game</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast" hidden></div>
+  </main>
+</body>
+</html>
