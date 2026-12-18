@@ -1,7 +1,7 @@
 import { PIECES, rotateCW, rotateCCW, flipH } from './pieces.js';
 import { SIZE, START_CORNERS, cellsFor, checkMove, scores } from './engine.js';
-import { Room, COLORS, BOT } from './room.js';
-import { hostRoom, joinRoom, randomCode, normalizeCode } from './net.js';
+import { reduce, emptyRoom, COLORS, BOT } from './room.js';
+import { connectGame, topicFor } from './net.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, attrs = {}, ...kids) => {
@@ -17,17 +17,17 @@ const el = (tag, attrs = {}, ...kids) => {
 };
 
 // ---------- identity and saved sessions ----------
-// The id is per tab, so two tabs in one browser count as two players (handy for testing).
-const myId = sessionStorage.getItem('cc-id') || (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2));
-sessionStorage.setItem('cc-id', myId);
-const HOST_SAVE = 'cc-host-save';
+// Kept in the browser so you get your seat back when you return. (Tests can override per tab.)
+const myId = sessionStorage.getItem('cc-id') || localStorage.getItem('cc-id') || (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2));
+localStorage.setItem('cc-id', myId);
+const LOCAL_SAVE = 'cc-local-save';
 const ACTIVE = 'cc-active';
 
 let myName = sessionStorage.getItem('cc-name') || localStorage.getItem('cc-name') || '';
-let mode = null; // 'host' | 'guest' | 'local'
-let room = null; // latest room state from the authority
-let authority = null; // Room instance when this device hosts
-let link = null; // network transport
+let mode = null; // 'online' | 'local'
+let room = null; // current shared state
+let link = null; // online connection
+let renderQueued = false;
 let ui = { piece: null, orient: 0, preview: null, seat: null, dismissedRound: -1, lastTurnMine: false };
 
 // ---------- helpers ----------
@@ -61,19 +61,28 @@ function seatLabel(i) {
 }
 
 const mySeats = () => (room ? room.seats.map((s, i) => (s.owner === myId ? i : -1)).filter(i => i >= 0) : []);
-const isHost = () => room && room.hostId === myId;
+// Without a host, everyone can run the lobby.
+const isHost = () => !!room;
 
-function action(msg) {
-  if (authority) authority.handle(myId, msg);
-  else if (link) link.send(msg);
+function scheduleRender() {
+  if (renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(() => { renderQueued = false; render(); });
 }
 
-function receive(msg) {
-  if (msg.type === 'room') {
-    room = msg.room;
+// Checks an action against the current state first, so mistakes show up instantly.
+function action(msg) {
+  if (!room) return;
+  const ev = { ...msg, from: myId };
+  const trial = structuredClone(room);
+  const err = reduce(trial, ev);
+  if (err) return toast(err);
+  if (mode === 'local') {
+    room = trial;
+    localStorage.setItem(LOCAL_SAVE, JSON.stringify({ state: room, savedAt: Date.now() }));
     render();
-  } else if (msg.type === 'error') {
-    toast(msg.text);
+  } else if (link) {
+    link.publish(ev).catch(e => toast(e.message));
   }
 }
 
@@ -85,86 +94,51 @@ function saveName() {
   return myName;
 }
 
-function startAuthority(kind, code, saved) {
+function startLocal(saved) {
   teardown();
-  mode = kind;
-  authority = new Room({
-    code,
-    hostId: myId,
-    mode: kind === 'local' ? 'local' : 'online',
-    saved,
-    send: (id, msg) => {
-      if (id === myId) receive(msg);
-      else if (link) link.send(id, msg);
-    },
-    onChange: state => {
-      localStorage.setItem(HOST_SAVE, JSON.stringify({ state, savedAt: Date.now() }));
-    },
-  });
-  sessionStorage.setItem(ACTIVE, JSON.stringify({ kind, code }));
-  if (kind === 'local') {
-    if (!saved) authority.state.seats.forEach(s => (s.owner = myId));
-    authority.connect(myId, myName || 'Player');
-    return;
-  }
-  setStatus('Opening room...', null);
-  try {
-    link = hostRoom(code, {
-      onOpen: () => setStatus('Room open', true),
-      onMessage: (id, msg) => authority && authority.handle(id, msg),
-      onLeave: id => authority && authority.disconnect(id),
-      onStatus: text => setStatus(text, false),
-      onError: text => { toast(text, 5000); setStatus(text, false); },
-    });
-  } catch (e) {
-    toast(e.message, 5000);
-  }
-  authority.connect(myId, myName || 'Host');
+  mode = 'local';
+  sessionStorage.setItem(ACTIVE, 'local');
+  room = saved || emptyRoom('local');
+  if (!saved) room.seats.forEach(s => (s.owner = myId));
+  render();
 }
 
-function startGuest(code) {
+function startOnline() {
   teardown();
-  mode = 'guest';
-  sessionStorage.setItem(ACTIVE, JSON.stringify({ kind: 'guest', code }));
+  mode = 'online';
+  sessionStorage.setItem(ACTIVE, 'online');
   room = null;
   show('lobby');
-  renderWaiting(code);
-  try {
-    link = joinRoom(code, myId, myName || 'Player', {
-      onMessage: receive,
-      onStatus: setStatus,
-      onFatal: text => { toast(text, 6000); leave(); },
-    });
-  } catch (e) {
-    toast(e.message, 5000);
-    leave();
-  }
-}
-
-function renderWaiting(code) {
-  $('room-code').textContent = code;
   $('seats').innerHTML = '';
-  $('lobby-hint').textContent = 'Connecting to the host...';
+  $('lobby-hint').textContent = 'Loading the game...';
   $('btn-start').hidden = true;
   $('lobby-people').textContent = '';
+  const state = emptyRoom('online');
+  link = connectGame(topicFor(), {
+    onEvent: ev => { reduce(state, ev); if (room) scheduleRender(); },
+    onStatus: setStatus,
+    onReady: () => {
+      room = state;
+      const me = state.clients[myId];
+      if (!me || me.name !== (myName || 'Player')) action({ type: 'hello', name: myName || 'Player' });
+      render();
+    },
+  });
 }
 
 function teardown() {
-  if (link) link.destroy();
+  if (link) link.close();
   link = null;
-  authority = null;
   room = null;
   setStatus('');
 }
 
 function leave() {
-  if (mode !== 'guest') localStorage.removeItem(HOST_SAVE);
   sessionStorage.removeItem(ACTIVE);
   teardown();
   mode = null;
   $('menu').hidden = true;
   $('overlay').hidden = true;
-  history.replaceState(null, '', location.pathname);
   renderHome();
 }
 
@@ -173,59 +147,33 @@ function renderHome() {
   show('home');
   document.title = 'Corner Clash';
   $('name').value = myName;
-  const saved = loadHostSave();
-  $('btn-resume').hidden = !saved;
-  if (saved) $('btn-resume').textContent = saved.state.mode === 'local' ? 'Resume my game on this screen' : `Resume hosting room ${saved.state.code}`;
+  $('btn-resume').hidden = !loadLocalSave();
 }
 
-function loadHostSave() {
+function loadLocalSave() {
   try {
-    const saved = JSON.parse(localStorage.getItem(HOST_SAVE));
-    if (saved && Date.now() - saved.savedAt < 24 * 3600 * 1000 && saved.state.hostId === myId) return saved;
-    // A save from another tab can still be resumed, by taking over as host.
-    if (saved && Date.now() - saved.savedAt < 24 * 3600 * 1000) return saved;
+    const saved = JSON.parse(localStorage.getItem(LOCAL_SAVE));
+    if (saved && Date.now() - saved.savedAt < 7 * 24 * 3600 * 1000 && saved.state.phase !== 'lobby') return saved;
   } catch { /* ignore */ }
   return null;
 }
 
-function resumeHost(saved) {
-  const state = saved.state;
-  // Take over the host seat(s) under this tab's id.
-  const oldId = state.hostId;
-  if (oldId !== myId) {
-    state.seats.forEach(s => { if (s.owner === oldId) s.owner = myId; });
-    state.clients[myId] = state.clients[oldId] || { name: myName || 'Host' };
-    delete state.clients[oldId];
-    state.hostId = myId;
-  }
-  startAuthority(state.mode === 'local' ? 'local' : 'host', state.code, state);
-}
-
-$('btn-create').onclick = () => {
+$('btn-online').onclick = () => {
   if (!saveName()) return toast('Enter your name first'), $('name').focus();
-  startAuthority('host', randomCode());
+  startOnline();
 };
-$('btn-join').onclick = () => {
-  const code = normalizeCode($('join-code').value);
-  if (!saveName()) return toast('Enter your name first'), $('name').focus();
-  if (code.length !== 5) return toast('Room codes have 5 characters');
-  startGuest(code);
-};
-$('join-code').addEventListener('keydown', e => e.key === 'Enter' && $('btn-join').click());
-$('btn-local').onclick = () => { saveName(); startAuthority('local', 'LOCAL'); };
-$('btn-resume').onclick = () => { saveName(); const s = loadHostSave(); if (s) resumeHost(s); };
+$('name').addEventListener('keydown', e => e.key === 'Enter' && $('btn-online').click());
+$('btn-local').onclick = () => { saveName(); startLocal(); };
+$('btn-resume').onclick = () => { saveName(); const s = loadLocalSave(); if (s) startLocal(s.state); };
 
 // ---------- lobby ----------
 function renderLobby() {
   show('lobby');
   const local = room.mode === 'local';
   $('invite').hidden = local;
-  $('room-code').textContent = room.code;
   $('lobby-hint').textContent = local
     ? 'Everyone shares this screen. Turn seats into computer players if you have fewer than four people.'
-    : isHost()
-      ? 'Send friends the code or link. Each person taps a free seat. Fill empty seats with the computer, or sit in more than one yourself.'
-      : 'Tap a free seat to take that colour. The host starts the game.';
+    : 'Tap a free colour to sit there. Fill empty seats with the computer, or sit in more than one yourself. Anyone can press Start.';
   const seats = $('seats');
   seats.innerHTML = '';
   room.seats.forEach((seat, i) => {
@@ -233,38 +181,35 @@ function renderLobby() {
     const mine = seat.owner === myId;
     if (!seat.owner) {
       btns.append(el('button', { class: 'small', onclick: () => action({ type: 'sit', seat: i }) }, local ? 'Person' : 'Sit here'));
-      if (isHost()) btns.append(el('button', { class: 'small', onclick: () => action({ type: 'bot', seat: i }) }, 'Computer'));
+      btns.append(el('button', { class: 'small', onclick: () => action({ type: 'bot', seat: i }) }, 'Computer'));
     } else if (seat.owner === BOT) {
-      if (isHost()) btns.append(el('button', { class: 'small', onclick: () => action({ type: 'sit', seat: i }) }, local ? 'Make it a person' : 'Take this seat'));
-      if (isHost() && !local) btns.append(el('button', { class: 'small', onclick: () => action({ type: 'bot', seat: i }) }, 'Open it'));
+      btns.append(el('button', { class: 'small', onclick: () => action({ type: 'sit', seat: i }) }, local ? 'Make it a person' : 'Sit here'));
+      if (!local) btns.append(el('button', { class: 'small', onclick: () => action({ type: 'bot', seat: i }) }, 'Open it'));
     } else if (mine) {
       if (local) btns.append(el('button', { class: 'small', onclick: () => { action({ type: 'stand', seat: i }); action({ type: 'bot', seat: i }); } }, 'Make it a computer'));
       else btns.append(el('button', { class: 'small', onclick: () => action({ type: 'stand', seat: i }) }, 'Leave seat'));
-    } else if (isHost()) {
-      btns.append(el('button', { class: 'small', onclick: () => action({ type: 'stand', seat: i }) }, 'Remove'));
+    } else {
+      btns.append(el('button', { class: 'small', onclick: () => confirm(`Remove ${seatLabel(i)} from ${COLORS[i].name}?`) && action({ type: 'stand', seat: i }) }, 'Remove'));
     }
-    const offline = seat.owner && seat.owner !== BOT && room.clients[seat.owner] && !room.clients[seat.owner].connected;
     seats.append(el('div', { class: 'seat', style: `--seat:${COLORS[i].hex}` },
       el('div', { class: 'seat-name' }, COLORS[i].name),
-      el('div', { class: 'who' + (seat.owner ? '' : ' off') }, seatLabel(i) + (offline ? ' (offline)' : '')),
+      el('div', { class: 'who' + (seat.owner ? '' : ' off') }, seatLabel(i)),
       btns));
   });
-  const people = Object.entries(room.clients).filter(([, c]) => c.connected).map(([id, c]) => c.name + (id === room.hostId ? ' (host)' : ''));
-  $('lobby-people').textContent = local ? '' : 'In the room: ' + people.join(', ');
-  $('btn-start').hidden = !isHost();
+  $('lobby-people').textContent = '';
+  $('btn-start').hidden = false;
   const full = room.seats.every(s => s.owner);
   $('btn-start').disabled = !full;
   $('btn-start').textContent = full ? 'Start game' : 'Fill all four seats to start';
-  if (!isHost()) $('lobby-hint').textContent += ' Waiting for the host to start.';
 }
 
 $('btn-start').onclick = () => action({ type: 'start' });
 $('btn-leave').onclick = leave;
 $('btn-copy').onclick = async () => {
-  const url = location.origin + location.pathname + '?room=' + room.code;
+  const url = location.origin + location.pathname + location.search;
   try {
-    if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: 'Corner Clash', text: 'Join my Corner Clash game', url });
-    else { await navigator.clipboard.writeText(url); toast('Invite link copied'); }
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: 'Corner Clash', text: 'Play Corner Clash with me', url });
+    else { await navigator.clipboard.writeText(url); toast('Link copied'); }
   } catch { prompt('Copy this link', url); }
 };
 
@@ -533,7 +478,7 @@ function place() {
   const err = previewError();
   if (err) return toast(err);
   const pl = placement();
-  action({ type: 'move', seat: ui.seat, piece: ui.piece, orient: ui.orient, r: pl.r, c: pl.c });
+  action({ type: 'move', seat: ui.seat, piece: ui.piece, orient: ui.orient, r: pl.r, c: pl.c, n: room.game.history.length });
 }
 
 let drag = null;
@@ -552,7 +497,7 @@ canvas.addEventListener('pointerdown', e => {
   if (!room || !room.game || ui.piece == null) return;
   const at = cellAt(e);
   if (e.pointerType === 'mouse') {
-    if (e.button === 2) { rotate(1); return; }
+    if (e.button === 2) { flip(); return; }
     if (e.button !== 0) return;
     ui.preview = at;
     if (previewError()) { toast(previewError()); refreshPreview(); }
@@ -637,9 +582,8 @@ $('btn-menu').onclick = () => {
   $('menu').hidden = false;
 };
 $('btn-close-menu').onclick = () => ($('menu').hidden = true);
-$('btn-to-lobby').onclick = () => { $('menu').hidden = true; action({ type: 'lobby' }); };
+$('btn-to-lobby').onclick = () => { if (!confirm('End this game for everyone and go back to choosing seats?')) return; $('menu').hidden = true; action({ type: 'lobby' }); };
 $('btn-quit').onclick = () => {
-  if (mode !== 'guest' && room && room.mode === 'online' && !confirm('You are the host. Leaving closes the room for everyone. Leave anyway?')) return;
   leave();
 };
 
@@ -655,29 +599,15 @@ function render() {
 }
 
 addEventListener('resize', () => { sizeBoard(); drawBoard(); });
-window.addEventListener('beforeunload', e => {
-  if (mode === 'host' && room && room.phase === 'playing') { e.preventDefault(); e.returnValue = ''; }
-});
 
 // ---------- boot ----------
 function boot() {
   sizeBoard();
-  const params = new URLSearchParams(location.search);
-  const code = normalizeCode(params.get('room'));
-  let active = null;
-  try { active = JSON.parse(sessionStorage.getItem(ACTIVE)); } catch { /* ignore */ }
-  // A reload of the same tab resumes whatever it was doing.
-  if (active && active.kind === 'guest') { myName = myName || 'Player'; startGuest(active.code); return; }
-  if (active && (active.kind === 'host' || active.kind === 'local')) {
-    const saved = loadHostSave();
-    if (saved && saved.state.code === active.code) { resumeHost(saved); return; }
-  }
+  // A reload of the same tab goes back to what it was doing.
+  const active = sessionStorage.getItem(ACTIVE);
+  if (active === 'online' && myName) return startOnline();
+  if (active === 'local') { const saved = loadLocalSave(); if (saved) return startLocal(saved.state); }
   renderHome();
-  if (code) {
-    $('join-code').value = code;
-    (myName ? $('btn-join') : $('name')).focus();
-    toast(myName ? `Press Join to enter room ${code}` : `Enter your name, then press Join to enter room ${code}`, 5000);
-  }
 }
 
 // Re-size once the game screen is visible, since the board's container has no width while hidden.

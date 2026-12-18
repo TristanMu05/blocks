@@ -6,11 +6,12 @@ with no build step, so it runs as is on GitHub Pages.
 
 ## Ways to play
 
-- **Online, each person on their own device.** One person presses *Create an online room* and
-  shares the 5-letter code or the invite link. Friends join with it and each taps a free colour.
-  The host's browser runs the game. Other browsers first try to connect straight to it over WebRTC
-  (PeerJS); if a network blocks that, they switch to a relay through free public MQTT brokers over
-  secure WebSockets. No server of your own is needed. The host must keep their tab open; if anyone reloads, they rejoin their seat.
+- **Online, each person on their own device.** There is one shared game at the site's address:
+  everyone who opens the page, presses *Play online with friends* and taps a free colour is in it.
+  No rooms, codes or host. Devices exchange small move messages through ntfy.sh, a free public
+  message service on the normal secure web port, and each device replays the same move list, so
+  everyone sees the same board. Reloading puts you back in your seat. Add `?game=anything` to the
+  link for a separate game. Messages are kept by ntfy.sh for 12 hours.
 - **On one screen.** *Play on this screen* passes the device around.
 - **Computer players** can fill any empty seat in either mode.
 
@@ -24,7 +25,7 @@ with no build step, so it runs as is on GitHub Pages.
 5. Score: minus 1 per square you could not place; +15 for placing everything, +20 if the single
    square went last.
 
-Controls: pick a piece; R, right-click or the mouse wheel rotates, Shift+R or E rotates back, F flips, click places.
+Controls: pick a piece; R or the mouse wheel rotates, Shift+R or E rotates back, F or right-click flips, click places.
 On a phone, tap the board to drop the piece, drag to nudge it, then press Place.
 
 ## Publish on GitHub Pages
@@ -41,8 +42,6 @@ directly from disk will not work, because the game uses JavaScript modules).
 
 - `js/pieces.js` piece shapes and orientations
 - `js/engine.js` rules, scoring and the computer player
-- `js/room.js` lobby and game authority that runs on the host
-- `js/net.js` peer-to-peer connection code
+- `js/room.js` shared lobby and game state, rebuilt from the move list
+- `js/net.js` connection to ntfy.sh
 - `js/ui.js` screens, board drawing and input
-- `vendor/peerjs.min.js` PeerJS 1.5.5 (MIT licence, see `vendor/peerjs-LICENSE`)
-- `vendor/mqtt.esm.js` MQTT.js 5.18.0 (MIT licence, see `vendor/mqtt-LICENSE.md`), loaded only when the relay is needed

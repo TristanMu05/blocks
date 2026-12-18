@@ -7,7 +7,6 @@
   <meta name="description" content="A four-player territory game of corner-touching pieces. Play with friends on your own devices.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='2' height='2' fill='%2317b3a3'/%3E%3Crect x='2' width='2' height='2' fill='%23f2705e'/%3E%3Crect x='2' y='2' width='2' height='2' fill='%23f0b429'/%3E%3Crect y='2' width='2' height='2' fill='%238b6cf0'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
-  <script src="vendor/peerjs.min.js" defer></script>
   <script type="module" src="js/ui.js"></script>
 </head>
 <body>
@@ -24,11 +23,7 @@
         <input id="name" maxlength="20" autocomplete="nickname" placeholder="e.g. Sam">
       </label>
       <div class="stack">
-        <button id="btn-create" class="primary">Create an online room</button>
-        <div class="join-row">
-          <input id="join-code" maxlength="5" placeholder="Room code" autocapitalize="characters" spellcheck="false">
-          <button id="btn-join">Join</button>
-        </div>
+        <button id="btn-online" class="primary">Play online with friends</button>
         <button id="btn-local" class="ghost">Play on this screen</button>
         <button id="btn-resume" class="ghost" hidden>Resume my room</button>
       </div>
@@ -40,7 +35,7 @@
           <li>Every later piece must touch at least one of your own pieces <b>corner to corner</b>, and may never share an <b>edge</b> with your own pieces. Touching other colours is fine.</li>
           <li>When a colour has no legal move left, it sits out the rest of the game automatically.</li>
           <li>Scoring: lose 1 point for each square you could not place. Place all 21 pieces for +15, or +20 if the single square went last. Highest score wins.</li>
-          <li>Controls: pick a piece, then <b>R</b>, right-click or the mouse wheel rotates, <b>F</b> flips, click places. On a phone, tap the board to position the piece, drag to adjust, then press <b>Place</b>.</li>
+          <li>Controls: pick a piece, then <b>R</b> or the mouse wheel rotates, <b>F</b> or right-click flips, click places. On a phone, tap the board to position the piece, drag to adjust, then press <b>Place</b>.</li>
         </ul>
       </details>
     </section>
@@ -48,9 +43,8 @@
     <!-- Lobby -->
     <section id="lobby" class="screen card narrow" hidden>
       <div id="invite" class="invite">
-        <div>Room code</div>
-        <div id="room-code" class="code"></div>
-        <button id="btn-copy" class="small">Copy invite link</button>
+        <div>Send your friends this page's link. Everyone who opens it is in this game.</div>
+        <button id="btn-copy" class="small" style="margin-top:8px">Copy link</button>
       </div>
       <p id="lobby-hint" class="muted"></p>
       <div id="seats" class="seats"></div>
@@ -105,7 +99,7 @@
       <div class="card narrow">
         <h2>Menu</h2>
         <div id="menu-host" class="stack">
-          <p class="muted">If a friend dropped out, hand their colour to the computer or to someone else.</p>
+          <p class="muted">If a friend has to leave, hand their colour to the computer or to someone else.</p>
           <div id="menu-seats"></div>
           <button id="btn-to-lobby">End game and return to the lobby</button>
         </div>
