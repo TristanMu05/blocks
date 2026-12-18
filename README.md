@@ -8,9 +8,9 @@ with no build step, so it runs as is on GitHub Pages.
 
 - **Online, each person on their own device.** One person presses *Create an online room* and
   shares the 5-letter code or the invite link. Friends join with it and each taps a free colour.
-  The host's browser runs the game, and the other browsers connect straight to it over WebRTC
-  (PeerJS). PeerJS's free public server only introduces the browsers, so no server of your own is
-  needed. The host must keep their tab open; if anyone reloads, they rejoin their seat.
+  The host's browser runs the game. Other browsers first try to connect straight to it over WebRTC
+  (PeerJS); if a network blocks that, they switch to a relay through free public MQTT brokers over
+  secure WebSockets. No server of your own is needed. The host must keep their tab open; if anyone reloads, they rejoin their seat.
 - **On one screen.** *Play on this screen* passes the device around.
 - **Computer players** can fill any empty seat in either mode.
 
@@ -24,7 +24,7 @@ with no build step, so it runs as is on GitHub Pages.
 5. Score: minus 1 per square you could not place; +15 for placing everything, +20 if the single
    square went last.
 
-Controls: pick a piece; R or right-click rotates, Shift+R or E rotates back, F flips, click places.
+Controls: pick a piece; R, right-click or the mouse wheel rotates, Shift+R or E rotates back, F flips, click places.
 On a phone, tap the board to drop the piece, drag to nudge it, then press Place.
 
 ## Publish on GitHub Pages
@@ -45,3 +45,4 @@ directly from disk will not work, because the game uses JavaScript modules).
 - `js/net.js` peer-to-peer connection code
 - `js/ui.js` screens, board drawing and input
 - `vendor/peerjs.min.js` PeerJS 1.5.5 (MIT licence, see `vendor/peerjs-LICENSE`)
+- `vendor/mqtt.esm.js` MQTT.js 5.18.0 (MIT licence, see `vendor/mqtt-LICENSE.md`), loaded only when the relay is needed

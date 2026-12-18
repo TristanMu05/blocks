@@ -1,5 +1,5 @@
 import { PIECES, rotateCW, rotateCCW, flipH } from './pieces.js';
-import { SIZE, START_CORNERS, cellsFor, checkMove, anchors, scores } from './engine.js';
+import { SIZE, START_CORNERS, cellsFor, checkMove, scores } from './engine.js';
 import { Room, COLORS, BOT } from './room.js';
 import { hostRoom, joinRoom, randomCode, normalizeCode } from './net.js';
 
@@ -503,18 +503,6 @@ function drawBoard() {
     ctx.lineWidth = 2;
     for (const [r, c] of cellsFor(last.piece, last.orient, last.r, last.c)) ctx.strokeRect(c * cell + 2, r * cell + 2, cell - 4, cell - 4);
   }
-  // Where the active colour may touch next.
-  const mine = myTurn() && ui.seat === g.current;
-  if (mine) {
-    ctx.fillStyle = COLORS[ui.seat].hex;
-    for (const [r, c] of anchors(g, ui.seat)) {
-      ctx.globalAlpha = 0.55;
-      ctx.beginPath();
-      ctx.arc(c * cell + cell / 2, r * cell + cell / 2, cell * 0.14, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-  }
   // Piece preview.
   const pl = placement();
   if (pl && ui.seat != null) {
@@ -550,6 +538,16 @@ function place() {
 
 let drag = null;
 canvas.addEventListener('contextmenu', e => e.preventDefault());
+// Mouse wheel rotates the selected piece (throttled, since trackpads send bursts of events).
+let lastWheel = 0;
+canvas.addEventListener('wheel', e => {
+  if (ui.piece == null) return; // nothing selected: let the page scroll
+  e.preventDefault();
+  const now = performance.now();
+  if (now - lastWheel < 120 || Math.abs(e.deltaY) < 1) return;
+  lastWheel = now;
+  rotate(e.deltaY > 0 ? 1 : -1);
+}, { passive: false });
 canvas.addEventListener('pointerdown', e => {
   if (!room || !room.game || ui.piece == null) return;
   const at = cellAt(e);

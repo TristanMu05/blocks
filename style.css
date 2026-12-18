@@ -28,7 +28,7 @@ body {
 .logo .sq { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
 .logo .sq:last-of-type { margin-right: 8px; }
 .sq.t { background: var(--c0); } .sq.c { background: var(--c1); } .sq.a { background: var(--c2); } .sq.v { background: var(--c3); }
-.status { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: var(--panel-2); color: var(--muted); }
+.status { font-size: 13px; padding: 4px 10px; border-radius: 12px; max-width: 65vw; text-align: right; background: var(--panel-2); color: var(--muted); }
 .status.ok { color: #7ee2a8; }
 .status.bad { color: #ffb4a8; }
 
